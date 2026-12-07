@@ -15,6 +15,8 @@
 import m from 'mithril';
 import {Icons} from '../../base/semantic_icons';
 import {TimeSpan} from '../../base/time';
+import {assetSrc} from '../../base/assets';
+import {AppImpl} from '../../core/app_impl';
 import {exists} from '../../base/utils';
 import type {Engine} from '../../trace_processor/engine';
 import {Button, ButtonVariant} from '../../widgets/button';
@@ -225,6 +227,8 @@ export interface ThreadSliceDetailsPanelAttrs {
 }
 
 export class ThreadSliceDetailsPanel implements TrackEventDetailsPanel {
+  private static lastSelection?: {eventId: number; trackUri: string; time: number};
+  private openInVscodeOnRender = false;
   private sliceDetails?: SliceDetails;
   private breakdownByThreadState?: BreakdownByThreadState;
   private connectedFlows: DirectlyConnectedFlows = {
@@ -244,8 +248,16 @@ export class ThreadSliceDetailsPanel implements TrackEventDetailsPanel {
 
   async load(selection: TrackEventSelection) {
     const {trace} = this;
-    const {eventId} = selection;
+    const {eventId, trackUri} = selection;
     const details = await getSliceDetails(trace.engine, eventId);
+    const now = Date.now();
+    const last = ThreadSliceDetailsPanel.lastSelection;
+    this.openInVscodeOnRender =
+      last !== undefined &&
+      last.eventId === eventId &&
+      last.trackUri === trackUri &&
+      now - last.time < 500;
+    ThreadSliceDetailsPanel.lastSelection = {eventId, trackUri, time: now};
 
     if (details !== undefined) {
       this.connectedFlows = await getConnectedFlows(trace.engine, details.id);
@@ -301,7 +313,11 @@ export class ThreadSliceDetailsPanel implements TrackEventDetailsPanel {
           additionalLeft,
           this.renderRhs(this.trace, slice, additionalRight),
         ),
-        m(GridLayoutColumn, this.renderSourceCode(this.trace, slice)),
+        m(
+          GridLayoutColumn,
+          this.renderVsCodeButton(slice),
+          [this.renderSourceCode(this.trace, slice)],
+        ),
       ),
     );
   }
@@ -572,6 +588,44 @@ export class ThreadSliceDetailsPanel implements TrackEventDetailsPanel {
       return undefined;
     }
   }
+  private renderVsCodeButton(slice: SliceDetails): m.Children {
+    const inVscode = AppImpl.instance.settings.get<boolean>('inVscode')?.get();
+    const location = this.trace.traceInfo.vizTracerSourceStorage?.functions?.[
+      slice.name ?? ''
+    ];
+    if (!inVscode || !location) return undefined;
+    const openFile = () => {
+      window.parent.postMessage(
+        {type: 'viztracer', action: 'openfile', file: location[0], line: location[1]},
+        '*',
+      );
+    };
+    if (this.openInVscodeOnRender) {
+      this.openInVscodeOnRender = false;
+      openFile();
+    }
+    return m(
+      'button',
+      {
+        style: {
+          display: 'flex',
+          'align-items': 'center',
+          'justify-content': 'center',
+          'background-color': '#2d2d2d',
+          padding: '4px',
+          'border-radius': '6px',
+          color: '#fff',
+        },
+        onclick: openFile,
+      },
+      'Open in VSCode',
+      m('img', {
+        src: assetSrc('assets/vscode-icon.png'),
+        style: {'margin-left': '6px', width: '12px'},
+      }),
+    );
+  }
+
   private renderSourceCode(trace: Trace, sliceInfo: SliceDetails): m.Vnode {
     const storage = trace.traceInfo.vizTracerSourceStorage;
     const location = storage?.functions?.[sliceInfo.name ?? ''];
