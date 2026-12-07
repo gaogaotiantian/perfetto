@@ -62,6 +62,10 @@ import {
   getConnectedFlows,
 } from './connected_flows';
 
+import * as Prism from 'prismjs';
+import 'prismjs/components/prism-python';
+import 'prismjs/plugins/line-numbers/prism-line-numbers';
+
 interface ContextMenuItem {
   name: string;
   shouldDisplay(slice: SliceDetails): boolean;
@@ -295,8 +299,9 @@ export class ThreadSliceDetailsPanel implements TrackEventDetailsPanel {
           GridLayoutColumn,
           renderDetails(this.trace, slice, this.breakdownByThreadState),
           additionalLeft,
+          this.renderRhs(this.trace, slice, additionalRight),
         ),
-        this.renderRhs(this.trace, slice, additionalRight),
+        m(GridLayoutColumn, this.renderSourceCode(this.trace, slice)),
       ),
     );
   }
@@ -565,6 +570,73 @@ export class ThreadSliceDetailsPanel implements TrackEventDetailsPanel {
       );
     } else {
       return undefined;
+    }
+  }
+  private renderSourceCode(trace: Trace, sliceInfo: SliceDetails): m.Vnode {
+    const storage = trace.traceInfo.vizTracerSourceStorage;
+    const location = storage?.functions?.[sliceInfo.name ?? ''];
+    const file = location && storage?.files?.[location[0]];
+    if (file) {
+      const [code] = file;
+      const line = location[1];
+      const pre = document.createElement('pre');
+      const codeElement = document.createElement('code');
+      pre.className = 'language-py line-numbers';
+      codeElement.className = 'language-py';
+      pre.appendChild(codeElement);
+      codeElement.innerHTML = Prism.highlight(code, Prism.languages.python, 'python');
+      Prism.hooks.run('complete', {
+        element: codeElement,
+        language: 'python',
+        grammar: Prism.languages.python,
+        code,
+      });
+      return m(
+        'pre.language-py.line-numbers',
+        {
+          // Scroll on selection changes while preserving manual scrolling on redraw.
+          key: sliceInfo.id,
+          oncreate: (vnode) => this.resizeSourcePane(vnode, line),
+          onupdate: (vnode) => this.resizeSourcePane(vnode),
+        },
+        m.trust(pre.innerHTML),
+      );
+    }
+    // Trace Processor now exposes dotted argument keys as nested objects.
+    const args = sliceInfo.args?.args;
+    const object =
+      args !== null && typeof args === 'object' && !Array.isArray(args)
+        ? args.object
+        : undefined;
+    if (typeof object === 'string' && object.length > 0) {
+      return m(
+        'pre.language-py',
+        {
+          key: sliceInfo.id,
+          oncreate: (vnode) => this.resizeSourcePane(vnode),
+          onupdate: (vnode) => this.resizeSourcePane(vnode),
+        },
+        m('code.language-py', m.trust(Prism.highlight(object, Prism.languages.python, 'python'))),
+      );
+    }
+    return m('h1', 'No source code found');
+  }
+
+  private resizeSourcePane(vnode: m.VnodeDOM, line?: number) {
+    const pre = vnode.dom as HTMLElement;
+    const drawer = pre.closest('.pf-drawer-panel__drawer') as HTMLElement | null;
+    const header = pre.closest('.pf-details-shell')?.querySelector('.pf-header-bar') as HTMLElement | null;
+    if (drawer) pre.style.height = `${Math.max(0, drawer.clientHeight - (header?.clientHeight ?? 0))}px`;
+    if (line !== undefined) {
+      const rows = pre.querySelector('.line-numbers-rows')?.children;
+      const targetRow = rows?.[line - 1];
+      if (targetRow) {
+        const viewportTop = pre.getBoundingClientRect().top + pre.clientTop;
+        // Round up so a fraction of the previous line cannot remain visible.
+        pre.scrollTop = Math.ceil(
+          pre.scrollTop + targetRow.getBoundingClientRect().top - viewportTop,
+        );
+      }
     }
   }
 }

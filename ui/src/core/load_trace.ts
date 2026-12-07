@@ -669,6 +669,15 @@ async function getTraceInfo(
     traceSource.type === 'MULTIPLE_FILES' ||
     (traceSource.type === 'ARRAY_BUFFER' && traceSource.downloadable !== false);
 
+  // VizTracer serves embedded source metadata alongside its local trace.
+  let vizTracerSourceStorage = undefined;
+  if (traceSource.type === 'URL' && traceSource.url.endsWith('localtrace')) {
+    const resp = await fetch(traceSource.url.replace('localtrace', 'file_info'));
+    if (resp.ok) {
+      vizTracerSourceStorage = await resp.json();
+    }
+  }
+
   return {
     ...traceTime,
     traceTitle,
@@ -682,6 +691,7 @@ async function getTraceInfo(
     uuid,
     cached,
     shareable,
+    vizTracerSourceStorage,
     downloadable,
   };
 }

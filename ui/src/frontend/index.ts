@@ -17,6 +17,9 @@ import '../base/disposable_polyfill';
 import '../base/static_initializers';
 import '../assets/typefaces.scss';
 import '../assets/common.scss';
+import '../assets/viztracer.scss';
+import '../assets/prism-default.css';
+import '../assets/prism-line-numbers.css';
 import z from 'zod';
 import {plugins, corePlugins} from './plugins';
 import m from 'mithril';
@@ -168,6 +171,7 @@ function setupContentSecurityPolicy() {
       `'self'`,
       'ws://127.0.0.1:8037', // For the adb websocket server.
       'http://localhost:8080', // For local llama-server.
+      'http://127.0.0.1:*', // VizTracer local trace server.
       'https:', // Allow any HTTPS; service worker firewall adds granular filtering.
       'blob:',
       'data:',
