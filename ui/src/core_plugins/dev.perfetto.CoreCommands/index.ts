@@ -38,7 +38,6 @@ import {
 } from '../../core/state_serialization';
 import type {TraceImpl} from '../../core/trace_impl';
 import {trackMatchesFilter} from '../../core/track_manager';
-import {shareTrace} from '../../frontend/trace_share_utils';
 import type {PerfettoPlugin} from '../../public/plugin';
 import {DurationPrecision, TimestampFormat} from '../../public/timeline';
 import {getTimeSpanOfSelectionOrVisibleWindow} from '../../public/utils';
@@ -598,11 +597,6 @@ export default class CoreCommands implements PerfettoPlugin {
       callback: () => (ctx.perfDebugging.enabled = !ctx.perfDebugging.enabled),
     });
 
-    ctx.commands.registerCommand({
-      id: 'dev.perfetto.ShareTrace',
-      name: 'Share trace',
-      callback: () => shareTrace(ctx),
-    });
     ctx.commands.registerCommand({
       id: 'dev.perfetto.SearchNext',
       name: 'Go to next search result',

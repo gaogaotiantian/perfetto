@@ -17,11 +17,8 @@ import {defaultPlugins} from './default_plugins';
 
 /** Embedder implementation for ui.perfetto.dev and localhost development. */
 export class PerfettoUiEmbedder implements Embedder {
-  readonly analyticsId = 'G-BD89KT2P3C';
-  readonly extensionServer = {
-    url: 'https://perfetto-gae-internal.googleplex.com/extension_server_assets',
-    authType: 'https_sso' as const,
-  };
+  readonly analyticsId = undefined;
+  readonly extensionServer = undefined;
   readonly brandingBadge = undefined;
   readonly defaultPlugins = defaultPlugins;
 }

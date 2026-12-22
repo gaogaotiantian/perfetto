@@ -37,7 +37,6 @@ import {Checkbox} from '../../../widgets/checkbox';
 import {linkify} from '../../../widgets/anchor';
 import {getPresetsForPlatform} from '../presets';
 import {Icons} from '../../../base/semantic_icons';
-import {shareRecordConfig} from '../config/config_sharing';
 import {Card} from '../../../widgets/card';
 import {showModal} from '../../../widgets/modal';
 import {
@@ -304,15 +303,6 @@ class RecordConfigSelector implements m.ClassComponent<RecMgrAttrs> {
                     this.editSavedConfig(recMgr, saved);
                   },
                 }),
-              m(Button, {
-                icon: 'share',
-                compact: true,
-                title: 'Share configuration',
-                onclick: (e: Event) => {
-                  e.stopPropagation();
-                  shareRecordConfig(saved.config);
-                },
-              }),
               m(Button, {
                 icon: Icons.Delete,
                 compact: true,

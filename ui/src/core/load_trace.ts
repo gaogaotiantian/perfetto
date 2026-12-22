@@ -28,6 +28,7 @@ import {
   NUM,
   NUM_NULL,
   STR,
+  STR_NULL,
 } from '../trace_processor/query_result';
 import {WasmEngineProxy} from '../trace_processor/wasm_engine_proxy';
 import {
@@ -287,7 +288,11 @@ async function loadTraceIntoEngine(
   // Plugins may call trace.initialPage.suggest(...) during onTraceLoad to
   // request that the app navigate somewhere other than /viewer.
   const initialRoute = getInitialRoute(trace);
-  Router.navigate(`#!${initialRoute}?local_cache_key=${cacheUuid}`);
+  // Iframes share the host's history. Back must leave the viewer instead of
+  // revisiting the trace URL and loading it again.
+  Router.navigate(`#!${initialRoute}?local_cache_key=${cacheUuid}`, {
+    replace: window.parent !== window,
+  });
 
   decideTabs(trace);
 
@@ -669,12 +674,18 @@ async function getTraceInfo(
     traceSource.type === 'MULTIPLE_FILES' ||
     (traceSource.type === 'ARRAY_BUFFER' && traceSource.downloadable !== false);
 
-  // VizTracer serves embedded source metadata alongside its local trace.
+  // VizTracer embeds source metadata in the trace, regardless of its source.
   let vizTracerSourceStorage = undefined;
-  if (traceSource.type === 'URL' && traceSource.url.endsWith('localtrace')) {
-    const resp = await fetch(traceSource.url.replace('localtrace', 'file_info'));
-    if (resp.ok) {
-      vizTracerSourceStorage = await resp.json();
+  const sourceResult = await engine.query(`
+    SELECT str_value FROM metadata
+    WHERE name = 'json_metadata.viztracer_file_info'
+  `);
+  const sourceRow = sourceResult.iter({str_value: STR_NULL});
+  if (sourceRow.valid() && sourceRow.str_value !== null) {
+    try {
+      vizTracerSourceStorage = JSON.parse(sourceRow.str_value);
+    } catch {
+      // Ignore malformed source metadata.
     }
   }
 

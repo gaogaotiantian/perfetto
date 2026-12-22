@@ -151,39 +151,25 @@ function setupContentSecurityPolicy() {
     }
   }
   const policy = {
-    'default-src': [
-      `'self'`,
-      // Google Tag Manager bootstrap.
-      `'sha256-LirUKeorCU4uRNtNzr8tlB11uy8rzrdmqHCX38JSwHY='`,
-    ],
+    'default-src': [`'self'`],
     'script-src': [
       `'self'`,
       // TODO(b/201596551): this is required for Wasm after crrev.com/c/3179051
       // and should be replaced with 'wasm-unsafe-eval'.
       `'unsafe-eval'`,
-      'https://*.google.com',
-      'https://*.googleusercontent.com',
-      'https://www.googletagmanager.com',
-      'https://*.google-analytics.com',
     ],
     'object-src': [`'none'`],
+    'form-action': [`'self'`],
     'connect-src': [
       `'self'`,
       'ws://127.0.0.1:8037', // For the adb websocket server.
-      'http://localhost:8080', // For local llama-server.
+      'http://localhost:*', // Local trace and model servers.
       'http://127.0.0.1:*', // VizTracer local trace server.
-      'https:', // Allow any HTTPS; service worker firewall adds granular filtering.
+      'http://[::1]:*',
       'blob:',
       'data:',
     ].concat(rpcPolicy),
-    'img-src': [
-      `'self'`,
-      'data:',
-      'blob:',
-      'https://*.google-analytics.com',
-      'https://www.googletagmanager.com',
-      'https://*.googleapis.com',
-    ],
+    'img-src': [`'self'`, 'data:', 'blob:'],
     'style-src': [`'self'`, `'unsafe-inline'`],
   };
   const meta = document.createElement('meta');
@@ -234,23 +220,10 @@ function main() {
 
   const analyticsSetting = settingsManager.register({
     id: 'analyticsEnable',
-    name: 'Enable UI telemetry',
-    description: `
-      This setting controls whether the Perfetto UI logs coarse-grained
-      information about your usage of the UI and any errors encountered. This
-      information helps us understand how the UI is being used and allows us to
-      better prioritise features and fix bugs. If this option is disabled,
-      no information will be logged.
-
-      Note: even if this option is enabled, information about the *contents* of
-      traces is *not* logged.
-
-      Note: this setting only has an effect on the ui.perfetto.dev and localhost
-      origins: all other origins do not log telemetry even if this option is
-      enabled.
-    `,
+    name: 'UI telemetry (disabled)',
+    description: 'Telemetry and error reporting are disabled in VizTracer.',
     schema: z.boolean(),
-    defaultValue: true,
+    defaultValue: false,
     requiresReload: true,
   });
 
@@ -296,7 +269,8 @@ function main() {
   const inVscodeSetting = settingsManager.register({
     id: 'inVscode',
     name: 'VizTracer VSCode plugin indicator',
-    description: 'Indicates whether the VizTracer extension is running in VSCode.',
+    description:
+      'Indicates whether the VizTracer extension is running in VSCode.',
     schema: z.boolean(),
     defaultValue: false,
   });
@@ -487,14 +461,26 @@ function onCssLoaded(app: AppImpl) {
 
   // Initialize plugins, now that we are ready to go.
   const pluginManager = app.plugins;
-  corePlugins.forEach((p) => pluginManager.registerPlugin(p, true));
-  plugins.forEach((p) => pluginManager.registerPlugin(p, false));
+  // Do not register network integrations, even if enabled in stored flags or URLs.
+  const disabledPlugins = new Set([
+    'com.android.ContainedTraces',
+    'dev.perfetto.Catapult',
+    'dev.perfetto.ExtensionServers',
+    'dev.perfetto.ExampleTraces',
+    'dev.perfetto.LlmProtocolGemini',
+    'com.google.PerfettoMcp',
+  ]);
+  corePlugins
+    .filter((p) => !disabledPlugins.has(p.id))
+    .forEach((p) => pluginManager.registerPlugin(p, true));
+  plugins
+    .filter((p) => !disabledPlugins.has(p.id))
+    .forEach((p) => pluginManager.registerPlugin(p, false));
   const route = Router.parseUrl(window.location.href);
   const overrides = (route.args.enablePlugins ?? '').split(',');
   pluginManager.activatePlugins(app, overrides);
 
-  // Initialize analytics after plugins have been activated, so that plugins
-  // (e.g. ExtensionServers) can add dimensions before GA is configured.
+  // Analytics is a no-op in VizTracer.
   app.analytics.initialize();
 }
 

@@ -58,66 +58,19 @@ const INSTALL_TIMEOUT_MS = 30000;
 // Files passed to POST /_open_trace/NNNN.
 let postedFiles = new Map<string, File>();
 
-// Allowlisted external domains that bypass firewall restrictions.
-const ALLOWLISTED_DOMAINS = [
-  /\.googleapis\.com$/, // For Google Cloud Storage fetches.
-  /\.google-analytics\.com$/, // For analytics.
-  /\.googletagmanager\.com$/, // For analytics.
-];
-
-function isAllowlistedDomain(hostname: string): boolean {
-  return ALLOWLISTED_DOMAINS.some((pattern) => pattern.test(hostname));
-}
-
 function isLocalhost(hostname: string): boolean {
   return hostname === 'localhost' ||
     hostname === '127.0.0.1' ||
-    hostname === '::1';
+    hostname === '[::1]';
 }
 
-// Firewall check for outbound requests.
-// - Localhost: Allow everything (needed for trace_processor_shell, ADB, etc.)
-// - Same-origin: Allow everything (includes /_open_trace/ POST)
-// - Allowlisted domains: Allow everything
-// - All other external requests: GET only, no query string
+// Never forward third-party requests, including when the worker is active.
 function checkFirewall(req: Request): {allowed: boolean; reason?: string} {
   const url = new URL(req.url);
-
-  // Exempt: localhost
-  if (isLocalhost(url.hostname)) {
+  if (url.origin === self.location.origin || isLocalhost(url.hostname)) {
     return {allowed: true};
   }
-
-  // Exempt: same-origin requests
-  if (url.origin === self.location.origin) {
-    return {allowed: true};
-  }
-
-  // Allowlisted external domains: allow everything
-  if (isAllowlistedDomain(url.hostname)) {
-    return {allowed: true};
-  }
-
-  // All other external requests: GET only, no query string
-  if (req.method !== 'GET') {
-    return {allowed: false, reason: `Method ${req.method} not allowed`};
-  }
-
-  // Allow GitHub API content requests with only a ?ref= parameter.
-  // These are used by extension servers for authenticated (PAT) access
-  // to private repos.
-  if (url.hostname === 'api.github.com' &&
-      url.pathname.includes('/contents/') &&
-      url.searchParams.has('ref') &&
-      url.search.indexOf('&') === -1) {
-    return {allowed: true};
-  }
-
-  if (url.search !== '') {
-    return {allowed: false, reason: 'Query strings not allowed'};
-  }
-
-  return {allowed: true};
+  return {allowed: false, reason: 'External requests are disabled'};
 }
 
 // The install() event is fired:
@@ -280,7 +233,7 @@ async function handleHttpRequest(req: Request): Promise<Response> {
   // In any other case, just propagate the fetch on the network, which is the
   // safe behavior.
   console.warn(LOG_TAG + `cache miss on ${req.url}, using live network`);
-  return fetch(req);
+  return fetch(req, {redirect: 'error'});
 }
 
 // Handles GET and POST requests to /_open_trace/NNNN, where NNNN is typically a
@@ -395,7 +348,7 @@ function fetchWithTimeout(req: Request|string, timeoutMs: number) {
     const timerId = setTimeout(() => {
       reject(new TimeoutError(url));
     }, timeoutMs);
-    fetch(req).then((resp) => {
+    fetch(req, {redirect: 'error'}).then((resp) => {
       clearTimeout(timerId);
       if (resp.ok) {
         resolve(resp);

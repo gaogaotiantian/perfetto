@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import {defer} from './deferred';
+import {isLocalRequestUrl} from './local_requests';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -29,6 +30,9 @@ export interface PopupArgs {
  * closes, or unsuccessfully if popups are blocked or the timeout expires.
  */
 export function showPopupWindow(args: PopupArgs): Promise<boolean> {
+  if (!isLocalRequestUrl(args.url, window.location.origin)) {
+    return Promise.resolve(false);
+  }
   const popup = window.open(
     args.url,
     '_blank',

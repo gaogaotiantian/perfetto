@@ -15,7 +15,7 @@
 import './sidebar.scss';
 import m from 'mithril';
 import {assetSrc} from '../../base/assets';
-import {AppImpl} from '../../core/app_impl';
+import type {AppImpl} from '../../core/app_impl';
 import {getCurrentChannel} from '../../core/channels';
 import {isMetatracingEnabled} from '../../core/metatracing';
 import {raf} from '../../core/raf_scheduler';
@@ -34,7 +34,6 @@ import {
   downloadTrace,
   toggleMetatrace,
 } from '../trace_actions';
-import {shareTrace} from '../trace_share_utils';
 import {EngineStatusBadge} from './engine_status_badge';
 import {HiringBanner, shouldShowHiringBanner} from './hiring_banner';
 import {ServiceWorkerStatusBadge} from './service_worker_status_badge';
@@ -197,17 +196,6 @@ function getCurrentTraceItems(trace: TraceImpl): SidebarMenuItemInternal[] {
   const downloadDisabled = trace.traceInfo.downloadable
     ? false
     : 'Cannot download external trace';
-
-  if (AppImpl.instance.isInternalUser) {
-    items.push({
-      id: 'perfetto.ShareTrace',
-      section: 'current_trace',
-      sortOrder: 50,
-      text: 'Share',
-      action: async () => await shareTrace(trace),
-      icon: 'share',
-    });
-  }
 
   items.push({
     id: 'perfetto.DownloadTrace',

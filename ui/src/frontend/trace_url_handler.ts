@@ -16,8 +16,7 @@ import m from 'mithril';
 import {reportError} from '../base/logging';
 import {tryGetTrace} from '../core/cache_manager';
 import {showModal} from '../widgets/modal';
-import {loadPermalink} from './permalink';
-import {loadAndroidBugToolInfo} from './android_bug_tool';
+import {isLocalRequestUrl} from '../base/local_requests';
 import {Router} from '../core/router';
 import {taskTracker} from './task_tracker';
 import {AppImpl} from '../core/app_impl';
@@ -33,23 +32,22 @@ function getCurrentTraceUrl(): undefined | string {
 
 export function maybeOpenTraceFromRoute(route: Route) {
   if (route.args.s) {
-    // /?s=xxxx for permalinks.
-    loadPermalink(route.args.s);
+    showModal({title: 'Cloud permalinks are disabled in VizTracer'});
     return;
   }
 
   const url = route.args.url;
   if (url && url !== getCurrentTraceUrl()) {
-    // /?url=https://example.com/path/to/trace.pftrace
-    // Works with any public HTTPS URL. The service worker firewall enforces
-    // that only GET requests without query strings are allowed.
-    loadTraceFromUrl(url);
+    if (isLocalRequestUrl(url, window.location.origin)) {
+      loadTraceFromUrl(new URL(url, window.location.origin).href);
+    } else {
+      showModal({title: 'External trace URLs are disabled in VizTracer'});
+    }
     return;
   }
 
   if (route.args.openFromAndroidBugTool) {
-    // Handles interaction with the Android Bug Tool extension. See b/163421158.
-    openTraceFromAndroidBugTool();
+    showModal({title: 'Android Bug Tool integration is disabled in VizTracer'});
     return;
   }
 
@@ -231,7 +229,7 @@ function loadTraceFromUrl(url: string) {
     // seen the HTTP GET request. In those cases store the trace as a file, so
     // when users click on share we don't fail the re-fetch().
     const fileName = url.split('/').pop() ?? 'local_trace.pftrace';
-    const request = fetch(url)
+    const request = fetch(url, {redirect: 'error'})
       .then((response) => {
         if (!response.ok) {
           throw new Error(`HTTP ${response.status} ${response.statusText}`);
@@ -249,16 +247,6 @@ function loadTraceFromUrl(url: string) {
   } else {
     AppImpl.instance.openTraceFromUrl(url);
   }
-}
-
-function openTraceFromAndroidBugTool() {
-  const msg = 'Loading trace from ABT extension';
-  AppImpl.instance.omnibox.showStatusMessage(msg);
-  const loadInfo = loadAndroidBugToolInfo();
-  taskTracker.trackPromise(loadInfo, msg);
-  loadInfo
-    .then((info) => AppImpl.instance.openTraceFromFile(info.file))
-    .catch((e) => console.error(e));
 }
 
 function openTraceFromVizTracer() {

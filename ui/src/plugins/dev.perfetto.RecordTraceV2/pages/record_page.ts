@@ -22,11 +22,8 @@ import {
 import {Probe} from './probe_renderer';
 import {Button} from '../../../widgets/button';
 import {classNames} from '../../../base/classnames';
-import {showModal} from '../../../widgets/modal';
-import {BUCKET_NAME} from '../../../base/gcs_uploader';
 import type {RecordingTarget} from '../interfaces/recording_target';
 import {exists} from '../../../base/utils';
-import {SHARE_SUBPAGE} from '../config/config_sharing';
 import type {App} from '../../../public/app';
 import {Callout} from '../../../widgets/callout';
 import {Intent} from '../../../widgets/common';
@@ -60,9 +57,6 @@ export class RecordPageV2 implements m.ClassComponent<RecordPageAttrs> {
 
   constructor({attrs}: m.CVnode<RecordPageAttrs>) {
     this.recMgr = attrs.getRecordingManager();
-    if (attrs.subpage && attrs.subpage.startsWith('/' + SHARE_SUBPAGE)) {
-      this.loadShared(attrs.subpage.substring(SHARE_SUBPAGE.length + 2));
-    }
   }
 
   view({attrs}: m.CVnode<RecordPageAttrs>) {
@@ -275,18 +269,6 @@ export class RecordPageV2 implements m.ClassComponent<RecordPageAttrs> {
         m('.sub', rc.subtitle),
       ),
     );
-  }
-
-  private async loadShared(hash: string) {
-    const url = `https://storage.googleapis.com/${BUCKET_NAME}/${hash}`;
-    const fetchData = await fetch(url);
-    const json = await fetchData.text();
-    const res = this.recMgr.restoreSessionFromJson(json);
-    if (!res.ok) {
-      showModal({title: 'Restore error', content: res.error});
-      return;
-    }
-    this.recMgr.app.navigate('#!/record');
   }
 }
 

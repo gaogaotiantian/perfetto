@@ -17,7 +17,7 @@ import type {App} from '../../public/app';
 import type {PerfettoPlugin} from '../../public/plugin';
 import {AdbWebsocketTargetProvider} from './adb/websocket/adb_websocket_target_provider';
 import {AdbWebusbTargetProvider} from './adb/webusb/adb_webusb_target_provider';
-import {ChromeExtensionTargetProvider} from './chrome/chrome_extension_target_provider';
+import {errResult} from '../../base/result';
 import {advancedRecordSection} from './pages/advanced';
 import {androidRecordSection} from './pages/android';
 import {perfettoSDKRecordSection} from './pages/perfetto_sdk';
@@ -118,8 +118,6 @@ export default class implements PerfettoPlugin {
       recMgr.registerProvider(new AdbWebsocketTargetProvider());
       recMgr.registerProvider(new WebDeviceProxyTargetProvider());
 
-      const chromeProvider = new ChromeExtensionTargetProvider();
-      recMgr.registerProvider(chromeProvider);
       recMgr.registerProvider(new TracedWebsocketTargetProvider());
       recMgr.registerPage(
         targetSelectionPage(recMgr),
@@ -127,7 +125,8 @@ export default class implements PerfettoPlugin {
         instructionsPage(recMgr),
 
         chromeRecordSection(
-          () => chromeProvider.getTrackEventDescriptor(),
+          async () =>
+            errResult('Chrome tracing extension is disabled in VizTracer'),
           () => recMgr.currentPlatform,
         ),
         cpuRecordSection(),

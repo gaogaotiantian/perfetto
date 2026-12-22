@@ -14,16 +14,11 @@
 
 import m from 'mithril';
 import type {ErrorDetails} from '../base/logging';
-import {GcsUploader} from '../base/gcs_uploader';
-import {raf} from '../core/raf_scheduler';
 import {VITE_RELOAD_CANCEL_MSG} from '../core/vite_live_reload';
-import {VERSION} from '../virtual/version';
 import {getCurrentModalKey, showModal} from '../widgets/modal';
 import {AppImpl} from '../core/app_impl';
 import {Router} from '../core/router';
-import {Button, ButtonVariant} from '../widgets/button';
 import {Intent} from '../widgets/common';
-import {Checkbox} from '../widgets/checkbox';
 import {Anchor} from '../widgets/anchor';
 import {Callout} from '../widgets/callout';
 import {CodeSnippet} from '../widgets/code_snippet';
@@ -142,174 +137,26 @@ export function maybeShowErrorDialog(err: ErrorDetails) {
 }
 
 class ErrorDialogComponent implements m.ClassComponent<ErrorDetails> {
-  private traceState:
-    'NOT_AVAILABLE' | 'NOT_UPLOADED' | 'UPLOADING' | 'UPLOADED';
-  private traceType: string = 'No trace loaded';
-  private traceData?: ArrayBuffer | File;
-  private traceUrl?: string;
-  private attachTrace = false;
-  private uploadStatus = '';
-  private userDescription = '';
-  private errorMessage = '';
-  private uploader?: GcsUploader;
-
-  constructor() {
-    this.traceState = 'NOT_AVAILABLE';
-    const traceSource = AppImpl.instance.trace?.traceInfo.source;
-    if (traceSource === undefined) return;
-    this.traceType = traceSource.type;
-    // If the trace is either already uploaded, or comes from a postmessage+url
-    // we don't need any re-upload.
-    if ('url' in traceSource && traceSource.url !== undefined) {
-      this.traceUrl = traceSource.url;
-      this.traceState = 'UPLOADED';
-      // The trace is already uploaded, so assume the user is fine attaching to
-      // the bugreport (this make the checkbox ticked by default).
-      this.attachTrace = true;
-      return;
-    }
-
-    // If the user is not a googler, don't even offer the option to upload it.
-    if (!AppImpl.instance.isInternalUser) return;
-
-    if (traceSource.type === 'FILE') {
-      this.traceState = 'NOT_UPLOADED';
-      this.traceData = traceSource.file;
-      // this.traceSize = this.traceData.size;
-    } else if (traceSource.type === 'ARRAY_BUFFER') {
-      // Never upload traces the sender didn't allow sharing (e.g. pushed via
-      // postMessage) to GCS, not even for bug reports.
-      if (traceSource.shareable === false) return;
-      this.traceData = traceSource.buffer;
-      // this.traceSize = this.traceData.byteLength;
-    } else {
-      return; // Can't upload HTTP+RPC.
-    }
-    this.traceState = 'NOT_UPLOADED';
-  }
-
   view(vnode: m.Vnode<ErrorDetails>) {
     const err = vnode.attrs;
-    let msg = `UI: ${location.protocol}//${location.host}/${VERSION}\n\n`;
-
-    // Append the trace stack.
-    msg += `${err.message}\n`;
-    for (const entry of err.stack) {
-      msg += ` - ${entry.name} (${entry.location})\n`;
-    }
-    msg += '\n';
-
-    // Append the trace URL.
-    if (this.attachTrace && this.traceUrl) {
-      msg += `Trace: ${this.traceUrl}\n`;
-    } else if (this.attachTrace && this.traceState === 'UPLOADING') {
-      msg += `Trace: uploading...\n`;
-    } else {
-      msg += `Trace: not available (${this.traceType}). Provide repro steps.\n`;
-    }
-    msg += `UA: ${navigator.userAgent}\n`;
-    msg += `Referrer: ${document.referrer}\n`;
-    this.errorMessage = msg;
-
-    let shareTraceSection: m.Vnode | null = null;
-    if (this.traceState !== 'NOT_AVAILABLE') {
-      shareTraceSection = m(
-        'div',
-        m(Checkbox, {
-          checked: this.attachTrace,
-          oninput: (ev: InputEvent) => {
-            const checked = (ev.target as HTMLInputElement).checked;
-            this.onUploadCheckboxChange(checked);
-          },
-          label:
-            this.traceState === 'UPLOADING'
-              ? `Uploading trace... ${this.uploadStatus}`
-              : 'Tick to share the current trace and help debugging',
-        }),
-        m(
-          'div.pf-modal-small',
-          `This will upload the trace and attach a link to the bug.
-          You may leave it unchecked and attach the trace manually to the bug
-          if preferred.`,
-        ),
-      );
-    } // if (this.traceState !== 'NOT_AVAILABLE')
-
+    const stack = err.stack
+      .map((entry) => ` - ${entry.name} (${entry.location})`)
+      .join('\n');
     return [
+      m('.pf-modal-logs', `${err.message}\n${stack}`),
       m(
-        'div',
-        m('.pf-modal-logs', msg),
-        m(
-          'span',
-          `Please provide any additional details describing
-        how the crash occurred:`,
-        ),
-        m('textarea.pf-modal-textarea', {
-          rows: 3,
-          maxlength: 1000,
-          oninput: (ev: InputEvent) => {
-            this.userDescription = (ev.target as HTMLTextAreaElement).value;
-          },
-          onkeydown: (e: Event) => e.stopPropagation(),
-          onkeyup: (e: Event) => e.stopPropagation(),
-        }),
-        shareTraceSection,
+        'p',
+        'Error details remain local. You can choose what to include in a bug report.',
       ),
       m(
-        'footer',
-        m(Button, {
-          onclick: () => this.fileBug(err),
-          intent: Intent.Primary,
-          variant: ButtonVariant.Filled,
-          label: 'File a bug (Googlers only)',
-        }),
+        Anchor,
+        {
+          href: 'https://github.com/google/perfetto/issues/new',
+          target: '_blank',
+        },
+        'File a bug',
       ),
     ];
-  }
-
-  private onUploadCheckboxChange(checked: boolean) {
-    this.attachTrace = checked;
-
-    if (
-      checked &&
-      this.traceData !== undefined &&
-      this.traceState === 'NOT_UPLOADED'
-    ) {
-      this.traceState = 'UPLOADING';
-      this.uploadStatus = '';
-      const uploader = new GcsUploader(this.traceData, {
-        onProgress: () => {
-          raf.scheduleFullRedraw();
-          this.uploadStatus = uploader.getEtaString();
-          if (uploader.state === 'UPLOADED') {
-            this.traceState = 'UPLOADED';
-            this.traceUrl = uploader.uploadedUrl;
-          } else if (uploader.state === 'ERROR') {
-            this.traceState = 'NOT_UPLOADED';
-            this.uploadStatus = uploader.error;
-          }
-        },
-      });
-      this.uploader = uploader;
-    } else if (!checked && this.uploader) {
-      this.uploader.abort();
-    }
-  }
-
-  private fileBug(err: ErrorDetails) {
-    const errTitle = err.message.split('\n', 1)[0].substring(0, 80);
-    let url = 'https://goto.google.com/perfetto-ui-bug';
-    url += '?title=' + encodeURIComponent(`UI Error: ${errTitle}`);
-    url += '&description=';
-    if (this.userDescription !== '') {
-      url += encodeURIComponent(
-        'User description:\n' + this.userDescription + '\n\n',
-      );
-    }
-    url += encodeURIComponent(this.errorMessage);
-    // 8kb is common limit on request size so restrict links to that long:
-    url = url.substring(0, 8000);
-    window.open(url, '_blank');
   }
 }
 

@@ -12,19 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import m from 'mithril';
 import {Time} from '../base/time';
-import {showModal} from '../widgets/modal';
+import {isLocalMessageOrigin} from '../base/local_requests';
 import {initCssConstants} from './css_constants';
 import {toggleHelp} from './help_modal';
 import {AppImpl} from '../core/app_impl';
-import type {SerializedAppState} from '../core/state_serialization_schema';
-import {parseAppState} from '../core/state_serialization';
-import {BUCKET_NAME, isValidGcsFileName} from '../base/gcs_uploader';
 import {toArrayBuffer} from '../base/utils';
 import {TraceReadableStream} from '../core/trace_stream';
-
-const TRUSTED_ORIGINS_KEY = 'trustedOrigins';
 
 interface PostedTraceBase {
   title: string;
@@ -112,58 +106,9 @@ interface PostedScrollToRange {
   viewPercentage?: number;
 }
 
-// Returns whether incoming traces should be opened automatically or should
-// instead require a user interaction.
+// Only accept messages from the UI origin or a loopback origin.
 export function isTrustedOrigin(origin: string): boolean {
-  const TRUSTED_ORIGINS = [
-    'https://chrometto.googleplex.com',
-    'https://uma.googleplex.com',
-    'https://android-build.googleplex.com',
-  ];
-  if (origin === window.origin) return true;
-  if (origin === 'null') return false;
-  if (TRUSTED_ORIGINS.includes(origin)) return true;
-  if (isUserTrustedOrigin(origin)) return true;
-
-  const hostname = new URL(origin).hostname;
-  if (hostname.endsWith('.corp.google.com')) return true;
-  if (hostname.endsWith('.c.googlers.com')) return true;
-  if (hostname.endsWith('.proxy.googlers.com')) return true;
-  if (
-    hostname === 'localhost' ||
-    hostname === '127.0.0.1' ||
-    hostname === '[::1]'
-  ) {
-    return true;
-  }
-  return false;
-}
-
-// Returns whether the user saved this as an always-trusted origin.
-function isUserTrustedOrigin(hostname: string): boolean {
-  const trustedOrigins = window.localStorage.getItem(TRUSTED_ORIGINS_KEY);
-  if (trustedOrigins === null) return false;
-  try {
-    return JSON.parse(trustedOrigins).includes(hostname);
-  } catch {
-    return false;
-  }
-}
-
-// Saves the given hostname as a trusted origin.
-// This is used for user convenience: if it fails for any reason, it's not a
-// big deal.
-function saveUserTrustedOrigin(hostname: string) {
-  const s = window.localStorage.getItem(TRUSTED_ORIGINS_KEY);
-  let origins: string[];
-  try {
-    origins = JSON.parse(s ?? '[]');
-    if (origins.includes(hostname)) return;
-    origins.push(hostname);
-    window.localStorage.setItem(TRUSTED_ORIGINS_KEY, JSON.stringify(origins));
-  } catch (e) {
-    console.warn('unable to save trusted origins to localStorage', e);
-  }
+  return isLocalMessageOrigin(origin, window.location.origin);
 }
 
 // Returns whether we should ignore a given message based on the value of
@@ -214,11 +159,7 @@ export function postMessageHandler(messageEvent: MessageEvent) {
     return;
   }
 
-  if (messageEvent.origin === 'https://tagassistant.google.com') {
-    // The GA debugger, does a window.open() and sends messages to the GA
-    // script. Ignore them.
-    return;
-  }
+  if (!isTrustedOrigin(messageEvent.origin)) return;
 
   if (document.readyState !== 'complete') {
     console.error('Ignoring message - document not ready yet.');
@@ -304,83 +245,21 @@ export function postMessageHandler(messageEvent: MessageEvent) {
   }
 
   const openTrace = async () => {
-    // Maybe load the app state from the URL.
-    let appState: SerializedAppState | undefined;
-    if (postedTrace.appStateHash) {
-      if (!isValidGcsFileName(postedTrace.appStateHash)) {
-        throw new Error(
-          `Invalid appStateHash: ${postedTrace.appStateHash}. ` +
-            `Expected a 40-char hex hash.`,
-        );
-      }
-      const url = `https://storage.googleapis.com/${BUCKET_NAME}/${postedTrace.appStateHash}`;
-      const response = await fetch(url);
-      if (!response.ok) {
-        throw new Error(
-          `Failed to fetch app state from ${url}: ` +
-            `${response.status} ${response.statusText}`,
-        );
-      }
-      const json = (await response.json()).appState;
-      const parsedState = parseAppState(json);
-      if (parsedState.ok) {
-        appState = parsedState.value;
-      }
-    }
+    // App state hashes refer to cloud storage and are not loaded in VizTracer.
     switch (postedTrace.kind) {
       case 'buffer':
-        AppImpl.instance.openTraceFromBuffer(postedTrace, appState);
+        AppImpl.instance.openTraceFromBuffer(postedTrace);
         break;
       case 'stream':
         AppImpl.instance.openTraceFromStream(
           new TraceReadableStream(postedTrace.stream, postedTrace.bytesTotal),
           postedTrace.title,
-          appState,
         );
         break;
     }
   };
 
-  const trustAndOpenTrace = () => {
-    saveUserTrustedOrigin(messageEvent.origin);
-    openTrace();
-  };
-
-  // If the origin is trusted open the trace directly.
-  if (isTrustedOrigin(messageEvent.origin)) {
-    openTrace();
-    return;
-  }
-
-  // If not ask the user if they expect this and trust the origin.
-  let originTxt = messageEvent.origin;
-  let originUnknown = false;
-  if (originTxt === 'null') {
-    originTxt = 'An unknown origin';
-    originUnknown = true;
-  }
-  showModal({
-    title: 'Open trace?',
-    content: m(
-      'div',
-      m('div', `${originTxt} is trying to open a trace file.`),
-      m('div', 'Do you trust the origin and want to proceed?'),
-    ),
-    buttons: [
-      {text: 'No', primary: true},
-      {
-        text: 'Yes',
-        primary: false,
-        action: () => {
-          openTrace();
-        },
-      },
-    ].concat(
-      originUnknown
-        ? []
-        : {text: 'Always trust', primary: false, action: trustAndOpenTrace},
-    ),
-  });
+  openTrace();
 }
 
 // Validates and normalizes a trace received over postMessage(). Returns

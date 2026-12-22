@@ -119,9 +119,13 @@ export class Router {
     return Router.parseUrl(window.location.href);
   }
 
-  static navigate(newHash: string) {
+  static navigate(newHash: string, {replace = false} = {}) {
     assertTrue(newHash.startsWith(ROUTE_PREFIX));
-    window.location.hash = newHash;
+    if (replace) {
+      window.location.replace(newHash);
+    } else {
+      window.location.hash = newHash;
+    }
   }
 
   // Breaks down a fragment into a Route object.

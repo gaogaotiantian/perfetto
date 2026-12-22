@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import {isLocalRequestUrl} from '../base/local_requests';
 import {defer, type Deferred} from '../base/deferred';
 import {ensureExists, assertTrue} from '../base/assert';
 import {exists} from '../base/utils';
@@ -157,14 +158,17 @@ export class TraceHttpStream implements TraceStream {
   private httpStream?: ReadableStreamDefaultReader<Uint8Array>;
 
   constructor(uri: string) {
-    assertTrue(uri.startsWith('http://') || uri.startsWith('https://'));
+    assertTrue(
+      isLocalRequestUrl(uri, window.location.origin),
+      'External trace URLs are disabled in VizTracer',
+    );
     this.uri = uri;
   }
 
   async readChunk(): Promise<TraceChunk> {
     // Initialize the fetch() job on the first read request.
     if (this.httpStream === undefined) {
-      const response = await fetch(this.uri).catch((e) => {
+      const response = await fetch(this.uri, {redirect: 'error'}).catch((e) => {
         throw new Error(this.fetchErrorMessage(`${e}`));
       });
       if (response.status !== 200) {

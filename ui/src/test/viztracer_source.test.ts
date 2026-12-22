@@ -31,6 +31,10 @@ test('VizTracer source pane scrolls to the selected span', async ({page}) => {
     files.set(file, lines);
   }
 
+  const requests: string[] = [];
+  page.on('request', (request) =>
+    requests.push(new URL(request.url()).pathname),
+  );
   await page.route('**/vizviewer_info', (route) => route.fulfill({json: {}}));
   await page.route('**/localtrace', (route) =>
     route.fulfill({
@@ -43,21 +47,19 @@ test('VizTracer source pane scrolls to the selected span', async ({page}) => {
           pid: 1,
           tid: 1,
         })),
-      },
-    }),
-  );
-  await page.route('**/file_info', (route) =>
-    route.fulfill({
-      json: {
-        files: Object.fromEntries(
-          Array.from(files, ([file, lines]) => [
-            file,
-            [lines.join('\n'), lines.length - 1],
-          ]),
-        ),
-        functions: Object.fromEntries(
-          spans.map(({name, file, line}) => [name, [file, line]]),
-        ),
+        metadata: {
+          viztracer_file_info: {
+            files: Object.fromEntries(
+              Array.from(files, ([file, lines]) => [
+                file,
+                [lines.join('\n'), lines.length - 1],
+              ]),
+            ),
+            functions: Object.fromEntries(
+              spans.map(({name, file, line}) => [name, [file, line]]),
+            ),
+          },
+        },
       },
     }),
   );
@@ -66,9 +68,20 @@ test('VizTracer source pane scrolls to the selected span', async ({page}) => {
   await page.goto('/?testing=1');
   await expect(page.locator('.pf-timeline-page__timeline')).toBeVisible();
   await pth.waitForPerfettoIdle();
+  await page.evaluate(() => {
+    self.app.settings.get<boolean>('inVscode')?.set(true);
+    self.addEventListener('message', (event) => {
+      if (
+        event.data?.type === 'viztracer' &&
+        event.data?.action === 'openfile'
+      ) {
+        document.body.dataset.openFile = JSON.stringify(event.data);
+      }
+    });
+  });
 
   const pane = page.locator('pre.language-py.line-numbers');
-  for (const {name, line, functionName} of spans) {
+  for (const {name, file, line, functionName} of spans) {
     await page.evaluate(async (name) => {
       const trace = self.app.trace!;
       const result = await trace.engine.query(
@@ -81,6 +94,11 @@ test('VizTracer source pane scrolls to the selected span', async ({page}) => {
     }, name);
     await pth.waitForPerfettoIdle();
     await expect(pane).toContainText(`def ${functionName}`);
+    await page.getByRole('button', {name: 'Open in VSCode'}).click();
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-open-file',
+      JSON.stringify({type: 'viztracer', action: 'openfile', file, line}),
+    );
     const firstVisibleLine = await pane.evaluate((pre) => {
       const rows = pre.querySelector('.line-numbers-rows')?.children;
       if (!rows) throw new Error('Missing line numbers');
@@ -101,4 +119,6 @@ test('VizTracer source pane scrolls to the selected span', async ({page}) => {
     await pth.waitForPerfettoIdle();
     expect(await pane.evaluate((pre) => pre.scrollTop)).toBe(manualScrollTop);
   }
+  expect(requests.filter((path) => path === '/localtrace')).toHaveLength(1);
+  expect(requests).not.toContain('/file_info');
 });

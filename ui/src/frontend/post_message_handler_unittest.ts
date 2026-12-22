@@ -20,39 +20,18 @@ import {
 } from './post_message_handler';
 
 describe('postMessageHandler', () => {
-  test('baked-in trusted origins are trusted', () => {
-    expect(isTrustedOrigin('https://chrometto.googleplex.com')).toBeTruthy();
-    expect(isTrustedOrigin('https://uma.googleplex.com')).toBeTruthy();
-    expect(
-      isTrustedOrigin('https://android-build.googleplex.com'),
-    ).toBeTruthy();
-    expect(isTrustedOrigin('https://html5zombo.com')).toBeFalsy();
-  });
-
-  test('user trusted origins in local storage are trusted', () => {
-    try {
-      expect(isTrustedOrigin('https://html5zombo.com')).toBeFalsy();
-      window.localStorage['trustedOrigins'] = '["https://html5zombo.com"]';
-      expect(isTrustedOrigin('https://html5zombo.com')).toBeTruthy();
-    } finally {
-      window.localStorage.clear();
-    }
-  });
-
-  test('developer hostnames are trusted', () => {
-    expect(isTrustedOrigin('https://google.com')).toBeFalsy();
-    expect(isTrustedOrigin('https://broccoliman.corp.google.com')).toBeTruthy();
-    expect(isTrustedOrigin('http://broccoliman.corp.google.com')).toBeTruthy();
-    expect(isTrustedOrigin('https://broccoliman.c.googlers.com')).toBeTruthy();
-    expect(isTrustedOrigin('http://broccoliman.c.googlers.com')).toBeTruthy();
-    expect(isTrustedOrigin('https://broccolimancorp.google.com')).toBeFalsy();
-    expect(isTrustedOrigin('https://broccolimanc.googlers.com')).toBeFalsy();
-    expect(
-      isTrustedOrigin('https://b1234567890abcdef.proxy.googlers.com'),
-    ).toBeTruthy();
-    expect(
-      isTrustedOrigin('https://b1234567890abcdefproxy.googlers.com'),
-    ).toBeFalsy();
+  test('only same-origin and localhost senders are trusted', () => {
+    expect(isTrustedOrigin(window.origin)).toBeTruthy();
+    expect(isTrustedOrigin('https://chrometto.googleplex.com')).toBeFalsy();
+    expect(isTrustedOrigin('https://uma.googleplex.com')).toBeFalsy();
+    expect(isTrustedOrigin('https://android-build.googleplex.com')).toBeFalsy();
+    expect(isTrustedOrigin('https://host.corp.google.com')).toBeFalsy();
+    expect(isTrustedOrigin('https://host.c.googlers.com')).toBeFalsy();
+    expect(isTrustedOrigin('https://host.proxy.googlers.com')).toBeFalsy();
+    expect(isTrustedOrigin('null')).toBeFalsy();
+    window.localStorage['trustedOrigins'] = '["https://example.com"]';
+    expect(isTrustedOrigin('https://example.com')).toBeFalsy();
+    window.localStorage.removeItem('trustedOrigins');
     expect(isTrustedOrigin('https://localhost')).toBeTruthy();
     expect(isTrustedOrigin('http://localhost')).toBeTruthy();
     expect(isTrustedOrigin('https://127.0.0.1')).toBeTruthy();
