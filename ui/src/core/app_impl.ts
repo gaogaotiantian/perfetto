@@ -270,6 +270,9 @@ export class AppImpl implements App {
         // - Continue with the trace loading logic (track decider, plugins, etc)
         // - Resolve the promise when everything is done.
         const trace = await loadTrace(this, src);
+        if (this.sidebar.visible) {
+          this.sidebar.toggleVisibility();
+        }
         this.omnibox.reset(/* focus= */ false);
         // loadTrace() internally will call setActiveTrace() and change our
         // _currentTrace in the middle of its ececution. We cannot wait for

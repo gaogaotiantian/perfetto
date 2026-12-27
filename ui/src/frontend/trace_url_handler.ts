@@ -250,19 +250,7 @@ function loadTraceFromUrl(url: string) {
 }
 
 function openTraceFromVizTracer() {
-  // VizTracer serves the UI and trace on the same origin, or separately on
-  // 127.0.0.1:9001 when using an external UI.
-  fetch('/vizviewer_info')
-    .then((response) =>
-      response.status === 200
-        ? new URL('/localtrace', window.location.origin).href
-        : 'http://127.0.0.1:9001/localtrace',
-    )
-    .then((url) => {
-      AppImpl.instance.openTraceFromUrl(url);
-      if (AppImpl.instance.sidebar.visible) {
-        AppImpl.instance.sidebar.toggleVisibility();
-      }
-    })
-    .catch((error) => console.log(error));
+  AppImpl.instance.openTraceFromUrl(
+    new URL('/localtrace', window.location.origin).href,
+  );
 }

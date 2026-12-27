@@ -61,6 +61,7 @@ for (const source of ['url', 'stream']) {
 
     const viewer = page.frameLocator('iframe');
     await expect(viewer.locator('.pf-timeline-page__timeline')).toBeVisible();
+    await expect(viewer.getByTitle('Show sidebar')).toBeVisible();
     await expect
       .poll(() => page.frames()[1].url())
       .toMatch(/#!\/viewer[?].*local_cache_key/);

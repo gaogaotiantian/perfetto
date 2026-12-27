@@ -35,8 +35,7 @@ test('VizTracer source pane scrolls to the selected span', async ({page}) => {
   page.on('request', (request) =>
     requests.push(new URL(request.url()).pathname),
   );
-  await page.route('**/vizviewer_info', (route) => route.fulfill({json: {}}));
-  await page.route('**/localtrace', (route) =>
+  await page.route('/localtrace', (route) =>
     route.fulfill({
       json: {
         traceEvents: spans.map(({name}, i) => ({
@@ -120,5 +119,6 @@ test('VizTracer source pane scrolls to the selected span', async ({page}) => {
     expect(await pane.evaluate((pre) => pre.scrollTop)).toBe(manualScrollTop);
   }
   expect(requests.filter((path) => path === '/localtrace')).toHaveLength(1);
+  expect(requests).not.toContain('/vizviewer_info');
   expect(requests).not.toContain('/file_info');
 });
